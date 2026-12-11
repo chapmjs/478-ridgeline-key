@@ -1,5 +1,5 @@
 # Ridgeline Shortage Dashboard
-Live app: https://USERNAME.github.io/ridgeline-dashboard/
+Live app: https://chapmjs.github.io/478-ridgeline-key/
 
 ## Why it exists
 One paragraph: the business case in your own words. Who needs it,
