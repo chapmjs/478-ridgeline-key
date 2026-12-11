@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ridgeline shortage dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#ffffff,#0c3242);--line:light-dark(#b8d9e4,#1d4b5c);--muted:light-dark(#3d5a66,#9cc3d0);--hot:#ff2e7e;--ok:light-dark(#0b6b57,#5fd3b4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",sans-serif;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(30px,5vw,46px)}h2{font-size:24px;margin-top:1.4em}
+main{max-width:1240px;margin:0 auto;padding:20px 16px 60px}
+header.top{display:flex;flex-wrap:wrap;gap:12px;align-items:end;justify-content:space-between}
+.sub{color:var(--muted);max-width:70ch;margin:0}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:16px 0}
+label{font-size:13px;color:var(--muted);display:grid;gap:4px}
+input,select,button{font:16px Inter,sans-serif;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px}
+input{width:min(420px,90vw)}button{background:var(--ink);color:var(--bg);border:0;font-weight:600;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:12px;margin:12px 0}
+.chk{background:var(--card);border-radius:12px;padding:14px 16px}
+.chk b{display:block;font:700 40px/1 "Space Grotesk",sans-serif;margin:6px 0}
+.chk.neg b{color:var(--hot)}.chk span{font-size:14px;color:var(--muted)}
+.grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border-radius:12px;padding:16px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--muted)}
+.neg{color:var(--hot);font-weight:600}.in{background:light-dark(#eef8fb,#0f3a4c)}
+.bars{display:grid;gap:6px;margin-top:12px}.bar{display:grid;grid-template-columns:70px 1fr 70px;gap:8px;align-items:center;font-size:13px}
+.track{height:14px;background:var(--line);border-radius:7px;position:relative;overflow:hidden}.fill{position:absolute;top:0;bottom:0;border-radius:7px}
+.rules li{margin:0 0 10px}.rules b{font-family:"Space Grotesk",sans-serif}.tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;margin-inline-start:6px;background:var(--line)}
+.tag.hot{background:var(--hot);color:#fff}.status{font-size:14px;color:var(--muted);margin:6px 0}.err{color:var(--hot);font-weight:600}
+.pill{cursor:pointer}tr.sel td{background:light-dark(#ffe3ee,#4a1730)}
+pre,.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}}
+</style></head><body><main>
+<header class="top"><div><h1>Shortage dashboard answer key</h1>
+<p class="sub">Reads the class data sheet live and applies every global design rule. Use it to check student apps after each break round: their check numbers should match the three below.</p></div></header>
+<div class="ctl">
+<label>Class data sheet ID<input id="sid" value="1axzGt4dx088RTb3vKCVS4rnlg0nyDzS8BQ70eL0WgWU"></label>
+<label>Forecast<select id="fc"><option value="high">High</option><option value="expected">Expected</option><option value="low">Low</option></select></label>
+<button id="go" type="button">Refresh from sheet</button></div>
+<p class="status" id="st">Connecting to Google Sheets…</p>
+<section class="checks" id="checks"></section>
+<div class="grid">
+<section class="card"><h2 style="margin-top:0">One part</h2>
+<label>Part<select id="part"></select></label>
+<div id="pinfo" class="status"></div>
+<div class="scroll"><table id="ptab"></table></div><div class="bars" id="pbars"></div></section>
+<section class="card"><h2 style="margin-top:0">What the rules caught</h2><ul id="exc" style="padding-inline-start:18px;margin:0"></ul></section>
+</div>
+<h2>All parts, ending balance by month</h2><p class="sub">Pink cells are shortages. Click a row to open that part above.</p>
+<div class="card scroll"><table id="all"></table></div>
+<h2>Global design rules applied</h2><ol class="rules card" id="rules" style="padding-inline-start:36px"></ol>
+</main>
+<script>
+{
+// Shortage dashboard logic: every global design rule is applied here.
+const RULES = [
+  {id:'R1', name:'Live source', text:'Read every number from the owners\' tabs each time; never copy data into the app.'},
+  {id:'R2', name:'One key', text:'The part number is the key. Official format: E####-#####, upper case. A source that drops the E or adds spaces is normalized; a key with no match in Parts is flagged, never dropped silently.'},
+  {id:'R3', name:'Columns by name', text:'Find columns by header name, not position. Inserted or reordered columns must not change results.'},
+  {id:'R4', name:'Every part', text:'The part list comes from the Parts tab. New parts appear without changing the app.'},
+  {id:'R5', name:'Month bucket', text:'The period is a calendar month, written YYYY-MM. The plan starts at the first forecast month and runs 6 months.'},
+  {id:'R6', name:'Units', text:'All quantities are in units (each). A uom such as "case of 10" is converted; an unknown uom is flagged.'},
+  {id:'R7', name:'Single source', text:'Each number has one owner: on-hand from the three inventory tabs, receipts from Scheduled Receipts, capacity from Supplier Capacity, forecast from Demand Forecast, yield and lead time from Parts.'},
+  {id:'R8', name:'Current forecast', text:'Use only the latest forecast_version for each part. Older versions are ignored, never added.'},
+  {id:'R9', name:'Open orders only', text:'Only receipts with po_status "open" (or blank) count. Cancelled or received rows are ignored.'},
+  {id:'R10', name:'Shortage logic', text:'Need = forecast / yield, rounded. Month 1 supply = all on-hand plus receipts. Later months add receipts while the month is within lead time, otherwise supplier capacity. The balance, positive or negative, carries forward.'},
+  {id:'R11', name:'Missing is not zero', text:'A blank capacity or count is "no data". It is flagged; for the math it counts as zero, which overstates the shortage rather than hiding it.'},
+  {id:'R12', name:'Read only', text:'The dashboard writes to no source tab. Owners change their own numbers.'},
+];
+function norm(s){return String(s==null?'':s).trim().toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');}
+function normKey(v){let s=String(v==null?'':v).trim().toUpperCase().replace(/\s+/g,''); if(/^\d{4}-\d{5}$/.test(s)) s='E'+s; return s;}
+function num(v){ if(v===''||v==null) return null; const n=Number(String(v).replace(/[, ]/g,'')); return isFinite(n)?n:NaN; }
+function month(v){ if(v==null||v==='') return null; if(v instanceof Date) return v.getFullYear()+'-'+String(v.getMonth()+1).padStart(2,'0');
+  const s=String(v).trim(); let m=s.match(/^(\d{4})-(\d{1,2})/); if(m) return m[1]+'-'+m[2].padStart(2,'0');
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(m) return m[3]+'-'+m[1].padStart(2,'0');
+  const d=new Date(s); return isNaN(d)?null:(d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')); }
+function addMonths(ym,k){let [y,m]=ym.split('-').map(Number); m+=k; y+=Math.floor((m-1)/12); m=((m-1)%12+12)%12+1; return y+'-'+String(m).padStart(2,'0');}
+const SYN={part_number:['part_number','part','part_no','partnumber','part_num','pn','item'],on_hand:['on_hand_units','on_hand','qty_on_hand','quantity_on_hand','qty','onhand'],
+  count_date:['count_date','counted','as_of','date'],uom:['uom','unit','units','unit_of_measure'],yield:['yield'],lead_time:['lead_time_months','lead_time'],
+  description:['description','desc'],supplier:['supplier'],month:['month','due_month','period'],qty:['qty_units','qty','quantity'],status:['po_status','status'],
+  capacity:['capacity_units','capacity'],committed:['committed_units','committed'],low:['low'],expected:['expected','exp'],high:['high'],version:['forecast_version','version']};
+function table(values, need, issues, tab){
+  if(!values||!values.length){issues.push({rule:'R1',tab,msg:'Tab is empty or missing'});return [];}
+  const head=values[0].map(norm); const idx={};
+  for(const f of need){ const c=head.findIndex(h=>SYN[f].includes(h)); idx[f]=c; }
+  for(const f of need) if(idx[f]<0 && !['uom','count_date','status','version','committed','description','supplier'].includes(f)) issues.push({rule:'R3',tab,msg:'No column for '+f});
+  return values.slice(1).filter(r=>r.some(c=>String(c).trim()!=='')).map(r=>{const o={};for(const f of need) o[f]=idx[f]>=0?r[idx[f]]:undefined; return o;});
+}
+function uomFactor(u,issues,tab,key){ const s=String(u==null?'':u).trim().toLowerCase(); if(!s||s==='each'||s==='ea'||s==='unit'||s==='units') return 1;
+  const m=s.match(/(\d+)/); if(/case|box|pack/.test(s)&&m) return Number(m[1]); issues.push({rule:'R6',tab,msg:'Unknown uom "'+u+'" for '+key}); return 1; }
+function compute(tabs, opts={}){
+  const which=opts.forecast||'high', H=opts.horizon||6, issues=[], notes=[];
+  const parts=table(tabs['Parts'],['part_number','description','supplier','yield','lead_time'],issues,'Parts');
+  const P={}; for(const p of parts){const k=normKey(p.part_number); if(!k) continue; P[k]={key:k,desc:p.description,supplier:p.supplier,yld:num(p.yield),lt:num(p.lead_time),inv:{},cnt:{},rec:{},cap:{},fc:null,ver:null};}
+  const known=k=>{ if(P[k]) return true; return false; };
+  for(const [tab,loc] of [['CM1 Inventory','CM1'],['CM2 Inventory','CM2'],['OEM Inventory','OEM']]){
+    const rows=table(tabs[tab],['part_number','on_hand','count_date','uom'],issues,tab); let fixed=0;
+    for(const r of rows){ const raw=String(r.part_number).trim(); const k=normKey(raw); if(k!==raw) fixed++;
+      if(!known(k)){issues.push({rule:'R2',tab,msg:'Part '+raw+' is not in Parts'});continue;}
+      const q=num(r.on_hand); if(q===null){P[k].inv[loc]=null; continue;} if(isNaN(q)){issues.push({rule:'R6',tab,msg:'On-hand for '+k+' is not a number: '+r.on_hand});continue;}
+      P[k].inv[loc]=(P[k].inv[loc]||0)+q*uomFactor(r.uom,issues,tab,k); P[k].cnt[loc]=r.count_date; }
+    if(fixed) notes.push({rule:'R2',tab,msg:fixed+' part numbers normalized to the official format'});
+    const conv=rows.filter(r=>uomFactor(r.uom,[],tab,'')!==1).length; if(conv) notes.push({rule:'R6',tab,msg:conv+' rows converted from cases to units'});
+  }
+  const rec=table(tabs['Scheduled Receipts'],['part_number','month','qty','status'],issues,'Scheduled Receipts'); let skipped=0;
+  for(const r of rec){ const k=normKey(r.part_number); if(!known(k)){issues.push({rule:'R2',tab:'Scheduled Receipts',msg:'Part '+r.part_number+' is not in Parts'});continue;}
+    const st=String(r.status==null?'':r.status).trim().toLowerCase(); if(st&&st!=='open'){skipped++;continue;}
+    const m=month(r.month); P[k].rec[m]=(P[k].rec[m]||0)+(num(r.qty)||0); }
+  if(skipped) notes.push({rule:'R9',tab:'Scheduled Receipts',msg:skipped+' receipt rows ignored (not open)'});
+  const cap=table(tabs['Supplier Capacity'],['part_number','month','capacity','committed'],issues,'Supplier Capacity');
+  for(const r of cap){ const k=normKey(r.part_number); if(!known(k)){issues.push({rule:'R2',tab:'Supplier Capacity',msg:'Part '+r.part_number+' is not in Parts'});continue;} P[k].cap[month(r.month)]=num(r.capacity); }
+  const fc=table(tabs['Demand Forecast'],['part_number','month','low','expected','high','version'],issues,'Demand Forecast'); const byVer={}; let months=new Set();
+  for(const r of fc){ const k=normKey(r.part_number); if(!known(k)){issues.push({rule:'R2',tab:'Demand Forecast',msg:'Part '+r.part_number+' is not in Parts'});continue;}
+    const v=String(r.version==null?'':r.version).trim(); const m=month(r.month); months.add(m);
+    ((byVer[k]=byVer[k]||{})[v]=byVer[k][v]||{})[m]={low:num(r.low),expected:num(r.expected),high:num(r.high)}; }
+  let older=0; for(const k in byVer){ const vs=Object.keys(byVer[k]).sort(); P[k].ver=vs[vs.length-1]; P[k].fc=byVer[k][P[k].ver]; older+=vs.length-1; }
+  if(older) notes.push({rule:'R8',tab:'Demand Forecast',msg:older+' older forecast version(s) ignored'});
+  const start=opts.start||[...months].filter(Boolean).sort()[0]; const M=[...Array(H)].map((_,i)=>addMonths(start,i));
+  const out=[]; let missingParts=0;
+  for(const k of Object.keys(P).sort()){ const p=P[k]; const flags=[];
+    if(!p.fc){flags.push('No forecast'); }
+    if(!(p.yld>0)) flags.push('Yield missing'); if(!(p.lt>=0)) flags.push('Lead time missing');
+    for(const loc of ['CM1','CM2','OEM']) if(p.inv[loc]===undefined||p.inv[loc]===null) flags.push('No '+loc+' count');
+    const onhand=['CM1','CM2','OEM'].reduce((s,l)=>s+(p.inv[l]||0),0); let carry=onhand; const rows=[]; let miss=false;
+    M.forEach((m,i)=>{ const f=p.fc&&p.fc[m]?p.fc[m][which]:null; const need=f==null?0:Math.round(f/(p.yld||1)+1e-9);
+      let add,src; if(i+1<=p.lt){add=p.rec[m]||0;src='receipts';} else {const c=p.cap[m]; if(c===null||c===undefined){miss=true;add=0;src='capacity (no data)';} else {add=c;src='capacity';}}
+      const supply=carry+add; carry=supply-need; rows.push({month:m,forecast:f,need,add,src,supply,balance:carry,inside:i+1<=p.lt}); });
+    if(miss){missingParts++; flags.push('Missing capacity data');}
+    out.push({key:k,desc:p.desc,supplier:p.supplier,yld:p.yld,lt:p.lt,inv:p.inv,cnt:p.cnt,onhand,version:p.ver,rows,flags,short:rows.some(r=>r.balance<0)});
+  }
+  const pps=out.find(p=>p.key===(opts.focal||'E3100-20418'));
+  return {months:M,parts:out,issues,notes,checks:{a:pps?pps.rows[1].balance:null,b:out.filter(p=>p.short).length,c:missingParts}};
+}
+
+
+const TABS=['Parts','CM1 Inventory','CM2 Inventory','OEM Inventory','Scheduled Receipts','Supplier Capacity','Demand Forecast'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>n==null||n===''?'—':Number(n).toLocaleString('en-US');
+let tabs=null,res=null,cur=null,mcp=null;
+function render(){
+  if(!tabs) return; res=compute(tabs,{forecast:$('fc').value}); const c=res.checks;
+  $('checks').innerHTML=[['A. Main Power Board, February balance',c.a,'E3100-20418, month 2'],['B. Parts short in the next 6 months',c.b,'any month below zero'],['C. Parts with missing capacity data',c.c,'blank is not zero']]
+    .map(([t,v,s])=>`<div class="chk ${v<0?'neg':''}"><span>${esc(t)}</span><b>${esc(fmt(v))}</b><span>${esc(s)}</span></div>`).join('');
+  const sel=$('part'); const keep=cur||sel.value||'E3100-20418';
+  sel.innerHTML=res.parts.map(p=>`<option value="${esc(p.key)}">${esc(p.key)} ${esc(p.desc)}${p.short?' (short)':''}</option>`).join('');
+  sel.value=res.parts.some(p=>p.key===keep)?keep:res.parts[0].key; cur=sel.value; renderPart();
+  $('all').innerHTML=`<thead><tr><th>Part</th><th>LT</th><th>On hand</th>${res.months.map(m=>`<th>${esc(m)}</th>`).join('')}<th>Flags</th></tr></thead><tbody>`+
+    res.parts.map(p=>`<tr class="pill ${p.key===cur?'sel':''}" data-k="${esc(p.key)}"><td>${esc(p.key)}<br><small>${esc(p.desc)}</small></td><td>${esc(p.lt)}</td><td>${esc(fmt(p.onhand))}</td>${p.rows.map(r=>`<td class="${r.balance<0?'neg':''} ${r.inside?'in':''}">${esc(fmt(r.balance))}</td>`).join('')}<td style="text-align:left"><small>${esc(p.flags.join('; '))}</small></td></tr>`).join('')+'</tbody>';
+  const byRule={}; [...res.issues.map(i=>({...i,kind:'problem'})),...res.notes.map(n=>({...n,kind:'handled'}))].forEach(x=>(byRule[x.rule]=byRule[x.rule]||[]).push(x));
+  const miss=res.parts.filter(p=>p.flags.includes('Missing capacity data')).map(p=>p.key);
+  if(miss.length)(byRule.R11=byRule.R11||[]).push({rule:'R11',kind:'handled',tab:'Supplier Capacity',msg:'No capacity data in the plan window for '+miss.join(', ')});
+  const items=[...res.issues.map(i=>`<li><span class="err">Problem</span> (${esc(i.rule)}, ${esc(i.tab)}): ${esc(i.msg)}</li>`),...res.notes.map(n=>`<li>Handled (${esc(n.rule)}, ${esc(n.tab)}): ${esc(n.msg)}</li>`)];
+  if(miss.length) items.push(`<li>Handled (R11, Supplier Capacity): no capacity data for ${esc(miss.length)} part(s), counted as zero and flagged</li>`);
+  $('exc').innerHTML=items.length?items.join(''):'<li>Nothing unusual in the data right now.</li>';
+  $('rules').innerHTML=RULES.map(r=>{const n=(byRule[r.id]||[]).length;return `<li><b>${esc(r.name)}</b>${n?`<span class="tag ${byRule[r.id].some(x=>x.kind==='problem')?'hot':''}">${n} this run</span>`:''}<br>${esc(r.text)}</li>`;}).join('');
+}
+function renderPart(){
+  const p=res.parts.find(x=>x.key===cur); if(!p) return;
+  const inv=['CM1','CM2','OEM'].map(l=>`${l} ${fmt(p.inv[l])}`).join(' + ');
+  $('pinfo').textContent=`${p.desc} · supplier ${p.supplier} · lead time ${p.lt} months · yield ${p.yld} · on hand ${inv} = ${fmt(p.onhand)} · forecast ${p.version||'none'}${p.flags.length?' · '+p.flags.join('; '):''}`;
+  $('ptab').innerHTML=`<thead><tr><th>Month</th><th>Forecast</th><th>Need</th><th>Added</th><th>Source</th><th>Supply</th><th>Balance</th></tr></thead><tbody>`+
+    p.rows.map(r=>`<tr class="${r.inside?'in':''}"><td>${esc(r.month)}</td><td>${esc(fmt(r.forecast))}</td><td>${esc(fmt(r.need))}</td><td>${esc(fmt(r.add))}</td><td>${esc(r.src)}</td><td>${esc(fmt(r.supply))}</td><td class="${r.balance<0?'neg':''}">${esc(fmt(r.balance))}</td></tr>`).join('')+'</tbody>';
+  const mx=Math.max(1,...p.rows.map(r=>Math.max(Math.abs(r.balance),r.need)));
+  $('pbars').innerHTML=p.rows.map(r=>{const w=Math.min(100,Math.abs(r.balance)/mx*100);return `<div class="bar"><span>${esc(r.month)}</span><div class="track"><div class="fill" style="left:0;width:${w}%;background:${r.balance<0?'var(--hot)':'var(--ok)'}"></div></div><span class="${r.balance<0?'neg':''}">${esc(fmt(r.balance))}</span></div>`;}).join('')+'<p class="status">Shaded rows are inside lead time: supply there comes only from stock and open orders.</p>';
+  document.querySelectorAll('#all tr.pill').forEach(tr=>tr.classList.toggle('sel',tr.dataset.k===cur));
+}
+function parseCSV(t){const rows=[];let row=[],f='',q=false;for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++;}else q=false;}else f+=c;}
+  else if(c=='"')q=true; else if(c==','){row.push(f);f='';} else if(c=='\n'){row.push(f);rows.push(row);row=[];f='';} else if(c!='\r')f+=c;}
+  if(f!==''||row.length){row.push(f);rows.push(row);} return rows.filter(r=>r.some(v=>v!==''));}
+function csvUrl(id,tab){return 'https://docs.google.com/spreadsheets/d/'+encodeURIComponent(id)+'/gviz/tq?tqx=out:csv&headers=1&sheet='+encodeURIComponent(tab)+'&t='+Date.now();}
+async function load(){
+  const id=$('sid').value.trim(); $('st').textContent='Reading 7 tabs from the sheet…'; $('go').disabled=true;
+  try{
+    const vals=await Promise.all(TABS.map(t=>fetch(csvUrl(id,t),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error(t);return r.text();}).then(txt=>{if(/^\s*</.test(txt))throw new Error(t);return parseCSV(txt);})));
+    tabs={}; TABS.forEach((t,i)=>tabs[t]=vals[i]); render();
+    try{localStorage.setItem('ridgeline-last-read',JSON.stringify({at:new Date().toISOString(),tabs}));}catch(_){}
+    $('st').textContent='Read live from the sheet at '+new Date().toLocaleTimeString()+'. Change a source tab, then refresh.';
+  }catch(e){
+    if(!tabs){try{const c=JSON.parse(localStorage.getItem('ridgeline-last-read')||'null');if(c&&c.tabs){tabs=c.tabs;render();
+      $('st').innerHTML='<span class="err">Could not reach the sheet. Showing the last saved copy from '+esc(new Date(c.at).toLocaleString())+'. These numbers may be out of date.</span>';return;}}catch(_){}}
+    $('st').innerHTML='<span class="err">Could not read the sheet'+(e&&e.message?' (tab: '+esc(e.message)+')':'')+'.</span> Check the sheet ID, the tab names, and that the sheet is shared as Anyone with the link: Viewer.'+(tabs?' Showing the last good read.':'');
+  } finally{$('go').disabled=false;}
+}
+$('go').addEventListener('click',load);
+$('fc').addEventListener('change',render);
+$('part').addEventListener('change',e=>{cur=e.target.value;renderPart();});
+$('all').addEventListener('click',e=>{const tr=e.target.closest('tr.pill'); if(tr){cur=tr.dataset.k;$('part').value=cur;renderPart();window.scrollTo({top:0,behavior:'smooth'});}});
+$('rules').innerHTML=RULES.map(r=>`<li><b>${esc(r.name)}</b><br>${esc(r.text)}</li>`).join('');
+load();
+}
+</script></body></html>
